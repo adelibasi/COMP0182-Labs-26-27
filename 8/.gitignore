@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.env
+results/
+/ros2_ws/
+.ruff_cache/

@@ -1,0 +1,6 @@
+# Try this spawn with make sim ROBOTS=config/single_robot.yaml.
+# Add one entry per TurtleBot. Use world metres for x and y, and radians for yaw.
+- robot_name: tb_ada
+  x: -2.90
+  y: -0.10
+  yaw: 0.65

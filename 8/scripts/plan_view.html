@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab 8 — Plan replay</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; color: #17212e;
+         background: #f6f8fa; margin: 0; }
+  main { max-width: 840px; padding: 24px; margin: auto; }
+  h1 { font-size: 1.6rem; margin: 0; }
+  section { background: white; padding: 20px; border: 1px solid #d7dde4;
+            border-radius: 8px; margin: 16px 0; }
+  label, button, select, input { font: inherit; }
+  select, button { padding: 6px 10px; }
+  select { max-width: 100%; }
+  input[type=range] { width: 100%; }
+  svg { width: 100%; max-height: 680px; display: block; }
+  .a { color: #155dc6; } .b { color: #b54b12; }
+  .muted { color: #556171; font-size: .9rem; }
+  #conflict { font-weight: 600; color: #a52323; }
+  #description { white-space: pre-line; }
+</style>
+</head>
+<body>
+<main>
+<h1>Lab 8 — Plan replay</h1>
+<p id="case" class="muted"></p>
+<p>Compare robot paths one logical step at a time.</p>
+<section>
+  <label for="stage">Planning result</label>
+  <select id="stage"></select>
+  <p id="description"></p>
+  <p id="cost"></p>
+  <svg id="map" role="img" aria-label="Robot routes on the arena map"></svg>
+  <p><strong class="a">A — blue</strong> &nbsp;
+     <strong class="b">B — orange</strong> &nbsp;
+     <span class="muted">Grey cells are unavailable, not necessarily walls.</span></p>
+  <p id="conflict" aria-live="polite"></p>
+  <label for="step">Logical step: <strong id="time"></strong></label>
+  <input id="step" type="range" min="0" value="0" step="1">
+  <button id="previous">Previous</button>
+  <button id="play">Play</button>
+  <button id="next">Next</button>
+  <p id="positions" aria-live="polite"></p>
+</section>
+<p class="muted">Arena planning grid, <span id="spacing"></span> m cell spacing. Steps are not seconds.
+  This replay is not Gazebo, and does not approve robot motion.</p>
+</main>
+<script id="plan-data" type="application/json">__PLAN_DATA__</script>
+<script>
+(() => {
+const data = JSON.parse(document.getElementById("plan-data").textContent);
+const stage = document.getElementById("stage");
+const slider = document.getElementById("step");
+const map = document.getElementById("map");
+const play = document.getElementById("play");
+const height = data.rows.length;
+const width = data.rows[0].length;
+const size = 56;
+const margin = 34;
+const colours = {A: "#155dc6", B: "#b54b12"};
+let timer = null;
+
+function show(id, value) {
+  document.getElementById(id).textContent = value;
+}
+
+function centre(cell) {
+  return [margin + (cell[0] + 0.5) * size,
+          margin + (height - cell[1] - 0.5) * size];
+}
+
+function draw(tag, attributes, label = "") {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const key of Object.keys(attributes)) {
+    element.setAttribute(key, attributes[key]);
+  }
+  element.textContent = label;
+  map.appendChild(element);
+}
+
+function drawGrid() {
+  while (map.firstChild) map.removeChild(map.firstChild);
+  data.rows.forEach((row, y) => {
+    [...row].forEach((cell, x) => draw("rect", {
+      x: margin + x * size, y: margin + y * size,
+      width: size, height: size, stroke: "#bac3ce",
+      fill: cell === "#" ? "#cbd2da" : "#f7fafc"
+    }));
+    draw("text", {x: 19, y: margin + (y + 0.6) * size,
+      "text-anchor": "middle", fill: "#556171"}, height - y - 1);
+  });
+  for (let x = 0; x < width; x++) {
+    draw("text", {x: margin + (x + 0.5) * size,
+      y: margin + height * size + 21, "text-anchor": "middle",
+      fill: "#556171"}, x);
+  }
+}
+
+function drawRoute(name, path) {
+  const colour = colours[name];
+  const offset = name === "A" ? -4 : 4;
+  const points = path.map(cell => {
+    const [x, y] = centre(cell);
+    return `${x + offset},${y + offset}`;
+  });
+  draw("polyline", {points: points.join(" "), fill: "none",
+    stroke: colour, "stroke-width": 3, "stroke-linejoin": "round",
+    "stroke-opacity": 0.65, "stroke-dasharray": name === "B" ? "6 4" : "none"});
+}
+
+function drawRobot(name, path, step) {
+  const cell = path[Math.min(step, path.length - 1)];
+  const [x, y] = centre(cell);
+  // Separate markers within a shared cell so neither robot is hidden.
+  const offset = name === "A" ? -10 : 10;
+  draw("circle", {cx: x + offset, cy: y, r: 12, fill: colours[name]});
+  draw("text", {x: x + offset, y: y + 4, fill: "white",
+    "text-anchor": "middle", "font-weight": "bold", "font-size": 12}, name);
+  let status = "";
+  if (step >= path.length) status = " — parked";
+  else if (step > 0 && String(cell) === String(path[step - 1])) status = " — WAIT";
+  return `${name}: (${cell.join(", ")})${status}`;
+}
+
+function describeConflict(conflict) {
+  const [a, b] = conflict.agents;
+  const cells = conflict.cells.map(cell => `(${cell.join(", ")})`);
+  if (conflict.kind === "vertex") {
+    return `First vertex conflict at step ${conflict.step}. ${a} and ${b} share ${cells[0]}.`;
+  }
+  if (conflict.step === 0) {
+    return `Insufficient clearance at step 0. ${a} starts at ${cells[0]} and ${b} at ${cells[2]}.`;
+  }
+  const [fromA, toA] = cells;
+  const [fromB, toB] = conflict.kind === "edge" ? [toA, fromA] : cells.slice(2);
+  return `First ${conflict.kind} conflict between steps ${conflict.step - 1} and ${conflict.step}. ${a}: ${fromA} → ${toA}. ${b}: ${fromB} → ${toB}.`;
+}
+
+function render() {
+  const result = data.stages[Number(stage.value)];
+  const paths = result.paths;
+  const step = Number(slider.value);
+  drawGrid();
+  show("description", result.description);
+  show("cost", result.cost != null ? `Total moves and waits: ${result.cost}` : "");
+  show("time", `${step} / ${slider.max}`);
+  const conflict = result.conflict;
+  show("conflict", conflict ? describeConflict(conflict) : "");
+  if (conflict && step === conflict.step) {
+    for (const cell of conflict.cells) {
+      const [x, y] = centre(cell);
+      draw("rect", {x: x - size / 2, y: y - size / 2, width: size,
+        height: size, fill: "#fce0e0", stroke: "#b62323", "stroke-width": 3});
+    }
+  }
+  const constraint = result.constraint;
+  if (constraint && step === constraint.step) {
+    for (const cell of constraint.cells) {
+      const [x, y] = centre(cell);
+      draw("rect", {x: x - size / 2 + 4, y: y - size / 2 + 4,
+        width: size - 8, height: size - 8, fill: "none", stroke: "#7144a0",
+        "stroke-width": 3, "stroke-dasharray": "5 3"});
+    }
+  }
+  const positions = [];
+  if (paths) {
+    for (const name of Object.keys(paths)) drawRoute(name, paths[name]);
+    for (const name of Object.keys(paths)) {
+      positions.push(drawRobot(name, paths[name], step));
+    }
+  }
+  show("positions", positions.join("    |    "));
+}
+
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  play.textContent = "Play";
+}
+
+function selectStage() {
+  stop();
+  const result = data.stages[Number(stage.value)];
+  slider.max = result.paths ? Math.max(...Object.keys(result.paths).map(n => result.paths[n].length)) - 1 : 0;
+  const event = result.conflict || result.constraint;
+  slider.value = event && result.paths ? event.step : 0;
+  render();
+}
+
+function move(delta) {
+  slider.value = Math.max(0, Math.min(Number(slider.max), Number(slider.value) + delta));
+  render();
+}
+
+map.setAttribute("viewBox", `0 0 ${width * size + margin * 2} ${height * size + margin * 2}`);
+show("spacing", data.step_m);
+show("case", Object.keys(data.robots).map(name => {
+  const robot = data.robots[name];
+  return `${name}: (${robot.start.join(", ")}) → (${robot.goal.join(", ")})`;
+}).join("   |   "));
+data.stages.forEach((result, index) => stage.add(new Option(result.title, index)));
+stage.addEventListener("change", selectStage);
+slider.addEventListener("input", () => { stop(); render(); });
+document.getElementById("previous").onclick = () => { stop(); move(-1); };
+document.getElementById("next").onclick = () => { stop(); move(1); };
+play.onclick = () => {
+  if (timer !== null) { stop(); return; }
+  if (Number(slider.value) === Number(slider.max)) slider.value = 0;
+  render();
+  play.textContent = "Pause";
+  timer = setInterval(() => {
+    move(1);
+    if (Number(slider.value) === Number(slider.max)) stop();
+  }, 600);
+};
+selectStage();
+})();
+</script>
+</body>
+</html>
