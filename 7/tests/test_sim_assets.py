@@ -79,12 +79,12 @@ class SimAssetTests(unittest.TestCase):
         self.assertEqual(plugin.findtext("frame_name"), "tb_alpha/camera_optical_frame")
         self.assertAlmostEqual(float(sensor.findtext("camera/horizontal_fov")), math.pi / 3)
 
-    def test_h264_camera_routes_ffmpeg_packets_to_video_h264(self):
+    def test_h264_camera_routes_ffmpeg_packets_to_video_encoded(self):
         import yaml
 
         sdf, _ = assets.prepare_robot(STOCK_SDF, STOCK_URDF, "tb_alpha", camera_transport="h264")
         plugin = ET.fromstring(sdf).find("model/link[@name='camera_link']/sensor/plugin")
-        self.assertEqual(plugin.findtext("ros/remapping"), "camera/image_raw/ffmpeg:=camera/video_h264")
+        self.assertEqual(plugin.findtext("ros/remapping"), "camera/image_raw/ffmpeg:=camera/video_encoded")
         self.assertEqual(plugin.findtext("frame_name"), "tb_alpha/camera_optical_frame")
         params_path = Path(plugin.findtext("ros/parameters"))
         self.assertEqual(params_path, LAB / "config/static/sim_camera.yaml")

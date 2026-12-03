@@ -86,7 +86,13 @@ help: mast-head ## Show available commands
 		}' $(MAKEFILE_LIST)
 
 build: mast-head ## Build the Humble planner, mission and RViz display
-	@$(ROS_BASE) mkdir -p ros2_ws && cd ros2_ws && colcon build --base-paths ../packages --symlink-install --packages-up-to planner mission rviz_aruco_camera
+	@$(ROS_BASE) mkdir -p ros2_ws/src && cd ros2_ws && \
+	  vcs import src --input ../video.repos && \
+	  rosdep install --from-paths ../packages src/encoded_ros_video/{decoding,rviz} --ignore-src -y && \
+	  { ros2 pkg prefix ffmpeg_image_transport >/dev/null 2>&1 || \
+	    $(if $(filter 0,$(shell id -u)),,sudo) apt-get install -y ros-humble-ffmpeg-image-transport; } && \
+	  colcon build --base-paths ../packages src/encoded_ros_video --symlink-install \
+	    --packages-up-to planner mission encoded_stream_rviz
 
 ##@ Simulation and navigation
 sim: ## Start Gazebo in simulation time

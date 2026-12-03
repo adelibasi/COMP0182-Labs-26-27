@@ -25,7 +25,7 @@ def _launch_nodes(context):
     sim = use_sim_time == "true"
     input_topic = LaunchConfiguration("input_topic").perform(context)
     if not input_topic:
-        input_topic = "camera/video_h264"
+        input_topic = "camera/video_encoded"
 
     task_config = "config/static/sim_task.yaml" if sim else "config/real_mission.yaml"
     python = ["bash", str(lab / "scripts/python.sh")]

@@ -158,13 +158,14 @@ class ViewerModeTests(unittest.TestCase):
         recipe = subprocess.check_output(
             ["make", "--dry-run", "--no-print-directory", "build", "rviz",
              "ROBOT_NAME=tb_alpha", "ROS_DOMAIN_ID=36"], cwd=ROOT, text=True)
-        self.assertIn("--packages-up-to planner mission rviz_aruco_camera", recipe)
+        self.assertIn("vcs import src --input ../video.repos", recipe)
+        self.assertIn("--packages-up-to planner mission encoded_stream_rviz", recipe)
         self.assertIn("source ros2_ws/install/setup.bash", recipe)
         self.assertIn("./launch/rviz.launch.py", recipe)
         self.assertIn('robot_name:=$ROBOT_NAME', recipe)
         self.assertIn('use_sim_time:=$USE_SIM_TIME', recipe)
 
-    def test_camera_display_and_remap_use_the_selected_robot(self):
+    def test_camera_display_for_simulated_and_physical_robots(self):
         import ast
         import json
         from pathlib import Path
@@ -195,15 +196,16 @@ class ViewerModeTests(unittest.TestCase):
                 config = yaml.safe_load(write.call_args.args[0])
                 manager = config["Visualization Manager"]
                 display, = [item for item in manager["Displays"]
-                            if item["Class"] == "rviz_aruco_camera/ArucoCamera"]
+                            if item["Class"] == "encoded_stream_rviz/CameraStream"]
                 self.assertTrue(display["Enabled"])
-                alias = f"/{robot}/camera/video/ffmpeg"
-                self.assertEqual(display["Topic"]["Value"], alias)
+                self.assertTrue(display["Enable ArUco"])
+                self.assertEqual(display["Name"], "CameraStream")
+                self.assertEqual(display["Topic"]["Value"], "")
+                self.assertEqual(display["Topic"]["Depth"], 1)
                 self.assertEqual(display["Topic"]["Reliability Policy"], "Best Effort")
                 self.assertEqual(display["Observations Topic"], f"/{robot}/vision/observations")
                 self.assertEqual(display["Task Config"], str(ROOT / "config" / task))
-                self.assertEqual(node["remappings"], [(alias, f"/{robot}/camera/video_h264")])
-                self.assertEqual(node["parameters"][0][f"{robot}.camera.video.ffmpeg.decoders.h264"], "h264")
+                self.assertEqual(node["parameters"][0]["use_sim_time"].perform({"use_sim_time": sim}), sim)
                 self.assertNotIn("nav2_rviz_plugins/GoalTool", [tool["Class"] for tool in manager["Tools"]])
 
 

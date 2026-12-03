@@ -184,7 +184,7 @@ def prepare_robot(sdf_xml, urdf_xml, robot_name, *, camera_transport="raw"):
     ros = child(plugin, "ros")
     child(ros, "namespace", f"/{robot_name}")
     if camera_transport == "h264":
-        child(ros, "remapping", "camera/image_raw/ffmpeg:=camera/video_h264")
+        child(ros, "remapping", "camera/image_raw/ffmpeg:=camera/video_encoded")
         child(ros, "parameters", Path(__file__).resolve().parents[1] / "config/static/sim_camera.yaml")
     else:
         child(ros, "remapping", "camera/image_raw:=camera/video_raw")

@@ -59,7 +59,7 @@ class Decoder:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--robot-name", required=True)
-    parser.add_argument("--input-topic", default="camera/video_h264")
+    parser.add_argument("--input-topic", default="camera/video_encoded")
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args.robot_name):
         parser.error("robot-name must be the robot name without a leading slash")

@@ -50,6 +50,8 @@ make sim
 make rviz
 ```
 
+In SIM and REAL, set **CameraStream → Topic** to `/<robot>/camera/video_encoded` for your robot before running `make check`.
+
 **Terminal C — check the camera**
 
 ```bash
@@ -66,9 +68,9 @@ Complete `detect_markers()` in `exercises/aruco_reader.py`. Given a camera image
 bash scripts/python.sh tests/check_aruco.py
 ```
 
-Use the exercise checker to verify your Python detector. The live **CameraStreamH264** display uses OpenCV's native detector. Look for an **outline, marker ID and fruit label** and use fresh, readable frames.
+Use the exercise checker to verify your Python detector. The live **CameraStream** display uses OpenCV's native detector. Look for an **outline, marker ID and fruit label** and use fresh, readable frames.
 
-If **CameraStreamH264** is blank, check its status in RViz. In another terminal:
+If **CameraStream** is blank, check its status in RViz. In another terminal:
 
 ```bash
 source /opt/ros/humble/setup.bash
