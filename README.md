@@ -43,7 +43,7 @@ Lectures are on Wednesday mornings and labs on Thursday mornings.
 | 6 | Thu 19 Nov | [A* path planning and Nav2 navigation](6/README.md) |
 | 7 | Thu 26 Nov | [ArUco markers with the Pi camera, and putting Task 1 together](7/README.md) |
 | 8 | Thu 3 Dec | [Multi-agent path planning with CBS](8/README.md) |
-| 9 | Thu 10 Dec | Multi-robot planning with CBS |
+| 9 | Thu 10 Dec | [From your CBS plan to the real robots](9/README.md) |
 | 9–10 | 10–17 Dec | Open arena week: book the arena with the lab technician in your own time, run your solutions, record videos and collect results |
 | 10 | Thu 17 Dec | Challenge show. The report is due at 16:00 the same day |
 
