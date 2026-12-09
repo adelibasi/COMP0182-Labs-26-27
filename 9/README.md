@@ -110,7 +110,7 @@ Before you leave, agree your arena slots for the open week (10–17 Dec) with th
 
 ## For your report
 
-Keep your result tables, videos and notes from today: they are evidence for Challenge 2. The report guide explains what to include. Compare your versions using **completion time, minimum separation and success rate**, and explain why your approach is better.
+Keep your result tables, videos and notes from today: they are evidence for Challenge 2. The [report guide](../REPORT_GUIDE.md) explains what to include. Compare your versions using **completion time, minimum separation and success rate**, and explain why your approach is better.
 
 ## Take your solution further
 

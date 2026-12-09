@@ -45,7 +45,7 @@ Lectures are on Wednesday mornings and labs on Thursday mornings.
 | 8 | Thu 3 Dec | [Multi-agent path planning with CBS](8/README.md) |
 | 9 | Thu 10 Dec | [From your CBS plan to the real robots](9/README.md) |
 | 9–10 | 10–17 Dec | Open arena week: book the arena with the lab technician in your own time, run your solutions, record videos and collect results |
-| 10 | Thu 17 Dec | Challenge show. The report is due at 16:00 the same day |
+| 10 | Thu 17 Dec | Challenge show. The report is due at 16:00 the same day ([report guide](REPORT_GUIDE.md)) |
 
 This schedule may still change. Each lab's own README says what it actually covers.
 
