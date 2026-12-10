@@ -1,0 +1,3 @@
+# Replace both values with your allocated full robot namespaces.
+- robot_name: REPLACE_WITH_ROBOT_A
+- robot_name: REPLACE_WITH_ROBOT_B

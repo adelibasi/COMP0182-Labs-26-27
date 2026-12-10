@@ -4,3 +4,5 @@ __pycache__/
 results/
 /ros2_ws/
 .ruff_cache/
+.env.real
+config/real_robots.yaml

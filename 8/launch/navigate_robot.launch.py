@@ -1,4 +1,4 @@
-"""Start navigation for one simulated robot."""
+"""Start namespaced navigation for one SIM or REAL robot."""
 
 from pathlib import Path
 from runpy import run_path
@@ -10,7 +10,6 @@ from launch.actions import (
     DeclareLaunchArgument,
     OpaqueFunction,
     RegisterEventHandler,
-    SetLaunchConfiguration,
 )
 from launch.event_handlers import OnShutdown
 from launch.frontend.parse_substitution import parse_substitution
@@ -40,13 +39,14 @@ def scope_parameters(context, name):
 
 def navigate_robot(context):
     name = LaunchConfiguration("robot_name").perform(context)
+    use_sim_time = LaunchConfiguration("use_sim_time").perform(context) == "true"
     actions = run_path(str(Path(__file__).with_name("nav.launch.py")))["_nodes"](context)
     # scope the tuning variables before starting the servers and costmaps
     first_node = next(i for i, action in enumerate(actions) if isinstance(action, Node))
     actions.insert(first_node, OpaqueFunction(function=scope_parameters, args=[name]))
     return [
         PushRosNamespace(name),
-        SetParameter(name="use_sim_time", value=True),
+        SetParameter(name="use_sim_time", value=use_sim_time),
         # the planner and its client both use this absolute service name
         SetRemap(src="/student_plan", dst=f"/{name}/student_plan"),
         *actions,
@@ -56,6 +56,6 @@ def navigate_robot(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("robot_name", description="Robot namespace, e.g. tb_ada"),
-        SetLaunchConfiguration("use_sim_time", "true"),
+        DeclareLaunchArgument("use_sim_time", default_value="true", choices=["true", "false"]),
         OpaqueFunction(function=navigate_robot),
     ])

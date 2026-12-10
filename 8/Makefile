@@ -5,13 +5,14 @@ ENV_FILE ?= .env
 -include $(ENV_FILE)
 
 ROBOTS ?=
+export ROBOT_NAME ?=
 MAP ?= maps/arena.yaml
 CASE ?= config/endpoints.yaml
 RESULTS ?= results
 SCHEDULE ?= $(RESULTS)/schedule.json
 MAX_EXPANSIONS ?= 10000
 
-CONFIG_VARS := ROS_DOMAIN_ID USE_SIM_TIME ROS_LOCALHOST_ONLY GUI CAMERA DEMO
+CONFIG_VARS := ROBOT_NAME ROS_DOMAIN_ID USE_SIM_TIME ROS_LOCALHOST_ONLY GUI CAMERA DEMO
 DEFAULT_VARS := USE_SIM_TIME ROS_LOCALHOST_ONLY GUI CAMERA DEMO
 $(foreach name,$(CONFIG_VARS),$(eval ENV_ORIGIN_$(name) := $(origin $(name))))
 export ROS_DOMAIN_ID
@@ -28,7 +29,9 @@ ROS_BASE := source /opt/ros/humble/setup.bash && \
 ROS_OVERLAY := $(ROS_BASE) source ros2_ws/install/setup.bash &&
 .DEFAULT_GOAL := help
 .PHONY: require-domain help mast-head setup build sim localise nav rviz run require-sim \
-  require-overlay baseline branches check plan test-a-star-time test-cbs
+  require-overlay baseline branches check plan test-a-star-time test-cbs \
+  require-real require-real-selection require-real-single require-real-map \
+  check-hardware mapping save-map pose teleop
 
 COLOUR_RESET := \033[0m
 COLOUR_CYAN := \033[36m
@@ -83,37 +86,45 @@ build: mast-head ## Build the local planner and pinned video packages
 	  colcon build --base-paths ../packages src --symlink-install \
 	    --packages-up-to planner ros_video_encoder encoded_stream_rviz
 
-##@ Task 1: Observe the robots (SIM)
+##@ Robot setup and navigation (Task 1 uses SIM)
 sim: ## Start Gazebo with the two demonstration robots
-localise: ## Start the shared map and AMCL (use the same ROBOTS file as sim)
-nav: ## Start Nav2 for the same robots as sim
-rviz: ## Show the configured robots and their routes
+localise: ## Start one shared map and AMCL for selected SIM or REAL robots
+nav: ## Start namespaced Nav2 for selected SIM or REAL robots
+rviz: ## Show selected SIM or REAL robots
 run: ## Run the demonstration (DEMO=concurrent or waiting)
 
 SIM_ARGS = $(if $(ROBOTS),"robots_file:=$(abspath $(ROBOTS))")
+ROBOT_ARGS = $(SIM_ARGS) $(if $(filter false,$(USE_SIM_TIME)),"robot_name:=$(ROBOT_NAME)")
 sim: require-sim
-rviz: require-domain
+ifeq ($(USE_SIM_TIME),false)
+localise: require-real require-real-map check-hardware
+nav: require-real check-hardware
+rviz: require-real require-real-selection
+else
+localise nav rviz: require-sim
+endif
 sim rviz: mast-head require-overlay
 	@$(ROS_OVERLAY) exec ros2 launch ./launch/navigation.launch.py \
 	  "component:=$@" \
 	  "map_file:=$(abspath $(MAP))" "gui:=$(GUI)" "camera:=$(CAMERA)" \
-	  "use_sim_time:=$(USE_SIM_TIME)" $(SIM_ARGS)
+	  "use_sim_time:=$(USE_SIM_TIME)" $(ROBOT_ARGS)
 
-localise: mast-head require-sim
+localise: mast-head
 	@$(ROS_BASE) exec ros2 launch ./launch/navigation.launch.py \
-	  "component:=localise" "map_file:=$(abspath $(MAP))" $(SIM_ARGS)
+	  "component:=localise" "map_file:=$(abspath $(MAP))" \
+	  "use_sim_time:=$(USE_SIM_TIME)" $(ROBOT_ARGS)
 
-nav: mast-head require-sim require-overlay
+nav: mast-head require-overlay
 	@$(ROS_OVERLAY) exec ros2 launch ./launch/navigation.launch.py \
-	  "component:=nav" $(SIM_ARGS)
+	  "component:=nav" "use_sim_time:=$(USE_SIM_TIME)" $(ROBOT_ARGS)
 
 run: mast-head require-sim
 	@$(ROS_BASE) exec python3 scripts/dispatch.py --demo "$(DEMO)"
 
 require-domain:
-	@[[ "$$ROS_DOMAIN_ID" =~ ^[0-9]+$$ ]] && \
+	@[[ "$$ROS_DOMAIN_ID" =~ ^(0|[1-9][0-9]{0,2})$$ ]] && \
 	  (( 10#$$ROS_DOMAIN_ID <= 232 )) || { \
-	  echo 'Set ROS_DOMAIN_ID to your assigned domain (0-232).' >&2; exit 2; }
+	  echo 'Set ROS_DOMAIN_ID to your assigned domain (0-232, no leading zeros).' >&2; exit 2; }
 
 require-sim: require-domain
 	@[[ "$$USE_SIM_TIME" == true && "$$ROS_LOCALHOST_ONLY" == 1 ]] || { \
@@ -122,6 +133,41 @@ require-sim: require-domain
 	@test -f /opt/ros/humble/setup.bash || { \
 	  echo 'Live simulation needs the existing ROS 2 Humble installation.' >&2; \
 	  exit 2; }
+
+##@ Physical robot tools (staff-started Humble drivers)
+require-real: require-domain
+	@[[ "$$USE_SIM_TIME" == false && "$$ROS_LOCALHOST_ONLY" == 0 ]] || { \
+	  echo 'REAL requires USE_SIM_TIME=false and ROS_LOCALHOST_ONLY=0.' >&2; exit 2; }
+	@test -f /opt/ros/humble/setup.bash || { \
+	  echo 'REAL needs the existing ROS 2 Humble installation.' >&2; exit 2; }
+
+require-real-selection:
+	@$(PYTHON) scripts/real_robots.py --robots-file "$(ROBOTS)" --robot-name "$$ROBOT_NAME" >/dev/null
+
+require-real-single: require-real-selection
+	@[[ -n "$$ROBOT_NAME" && -z "$(ROBOTS)" ]] || { \
+	  echo 'Select one allocated robot with ROBOT_NAME; leave ROBOTS unset.' >&2; exit 2; }
+
+require-real-map:
+	@test -f "$(MAP)" && [[ "$$(realpath -e -- "$(MAP)")" != "$$(realpath -e -- maps/arena.yaml)" ]] || { \
+	  echo 'Set MAP to the approved saved physical map YAML, not maps/arena.yaml.' >&2; exit 2; }
+
+check-hardware: mast-head require-real require-real-selection ## Check scan, odometry, TF and Twist for selected physical robots
+	@$(ROS_BASE) names="$$(python3 scripts/real_robots.py --robots-file "$(ROBOTS)" --robot-name "$$ROBOT_NAME")" && \
+	  for name in $$names; do python3 scripts/check_hardware.py "$$name" || exit $$?; done
+
+mapping: mast-head require-real-single check-hardware ## Map with one physical robot; stop AMCL and other map publishers first
+	@$(ROS_BASE) exec ros2 launch ./launch/rtab.launch.py "robot_name:=$$ROBOT_NAME" "use_sim_time:=false"
+
+save-map: mast-head require-real ## Save /map to a new relative MAP=...yaml file
+	@$(ROS_BASE) exec bash scripts/save-map.sh "$(MAP)"
+
+pose: mast-head require-real require-real-single ## Read one physical robot's map-frame pose
+	@$(ROS_BASE) exec ros2 run tf2_ros tf2_echo map "$$ROBOT_NAME/base_footprint"
+
+teleop: mast-head require-real-single check-hardware ## Drive one robot; stop Nav2 and obtain staff permission first
+	@$(ROS_BASE) TURTLEBOT3_MODEL=burger exec ros2 run turtlebot3_teleop teleop_keyboard \
+	  --ros-args -r "cmd_vel:=/$$ROBOT_NAME/cmd_vel"
 
 require-overlay:
 	@test -f ros2_ws/install/setup.bash || { \

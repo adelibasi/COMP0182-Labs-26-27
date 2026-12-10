@@ -480,13 +480,75 @@ Consider what information the robots need about each other, how to recognise a c
 
 ### C. REAL — From simulation to reality
 
-Once your approach works in simulation, discuss physical testing with your demonstrator. Reuse your mapping, localisation and navigation work from Labs 5–7, especially Lab 7's physical setup and REAL Task 2. Ask your demonstrator for the approved hardware setup, robot names, ROS domain and stop procedure.
+**Goal:** Use your CBS planner with the physical robots and live costmaps. Complete the SIM extension first. Ask your demonstrator to start the robot drivers, assign the names and domain, and explain the stop procedure. Work on your controlling computer; leave the robot bringup to staff.
 
-Use [`scripts/ros_planning_inputs.py`](scripts/ros_planning_inputs.py), [`scripts/plan_native.py`](scripts/plan_native.py) and [`exercises/supplied/costmap.py`](exercises/supplied/costmap.py) as references for planning with live costmaps and robot positions in a common map frame.
+#### Step 1 — Connect to your robots
 
-Physical robots require their own map, starting positions and goals. Do not reuse the simulation schedule or simulation-only launch commands. Native-costmap CBS and physical execution remain development challenges, not supplied working demonstrations.
+Stop the simulation. From the same Lab 8 folder, create separate physical settings:
 
-Only move after your demonstrator approves a validated plan. Stop if planning or navigation fails, feedback is lost or clearance cannot be maintained. Test robot delays on hardware only with specific approval.
+```bash
+cp .env.real.example .env.real
+nano .env.real
+cp config/real_robots.example.yaml config/real_robots.yaml
+nano config/real_robots.yaml
+```
+
+Enter the assigned domain and both full robot namespaces. Both robots and the controlling computer must use the **same staff-approved ROS domain**, while each robot must have a unique namespace. Robots on separate domains cannot be coordinated directly by this planner. Ask staff to arrange the shared domain; do not change robot bringup yourself. Keep `USE_SIM_TIME=false` and `ROS_LOCALHOST_ONLY=0`.
+
+```bash
+make check-hardware ENV_FILE=.env.real ROBOTS=config/real_robots.yaml
+```
+
+Both robots must report `Ready`. ROS discovery can take several seconds. If the check fails, verify the domain and names with your demonstrator before retrying; do not restart the robot drivers yourself.
+
+#### Step 2 — Localise and navigate
+
+Use the saved physical map approved by your demonstrator, not the simulation map. If a new map is needed, repeat the Labs 5–6 mapping procedure with one robot and Nav2/AMCL stopped:
+
+| Command (replace tb_ada with the allocated name) | Purpose |
+| --- | --- |
+| `make mapping ENV_FILE=.env.real ROBOT_NAME=tb_ada` | Start RTAB-Map. |
+| `make teleop ENV_FILE=.env.real ROBOT_NAME=tb_ada` | Map manually with permission. |
+| `make save-map ENV_FILE=.env.real MAP=maps/real_arena.yaml` | Save the map without overwriting an existing one. |
+
+Stop teleop, confirm the robot is stationary, and stop mapping before AMCL. Use the actual saved map path below, in separate terminals:
+
+| Terminal | Command |
+| --- | --- |
+| A | `make localise ENV_FILE=.env.real ROBOTS=config/real_robots.yaml MAP=maps/real_arena.yaml` |
+| B | `make rviz ENV_FILE=.env.real ROBOT_NAME=tb_ada` |
+| C | `make nav ENV_FILE=.env.real ROBOTS=config/real_robots.yaml` |
+
+Wait for the shared map and both AMCL managers. In B, use **2D Pose Estimate** for the selected robot, then close and repeat B with the other robot's name. Check both poses and scan alignment with your demonstrator. Use `make pose ENV_FILE=.env.real ROBOT_NAME=tb_ada` (replace the name) to read a map-frame pose. Only then start C. For a combined view, reopen B with `make rviz ENV_FILE=.env.real ROBOTS=config/real_robots.yaml`.
+
+For cameras, add `CAMERA=true` to the REAL RViz command, select each actual encoded topic and enable ArUco. Set **Task Config** to your approved local marker YAML if a different dictionary is needed. Ask staff if observations report invalid timestamps.
+
+#### Step 3 — Plan from live inputs
+
+Keep both robots stationary and use a new terminal in Lab 8:
+
+```bash
+source /opt/ros/humble/setup.bash
+source .env.real
+source ros2_ws/install/setup.bash
+ros2 service list | grep get_costmap
+ros2 action list | grep follow_path
+python3 scripts/plan_native.py --help
+```
+
+Check both named costmap services and FollowPath actions. In every new terminal used for direct `ros2` or Python commands, source the ROS environment and `.env.real` as above; Makefile arguments do not configure a separate terminal. If the graph appears empty or a node is not found, allow discovery time and try `ros2 node list --no-daemon --spin-time 10` before troubleshooting with staff. The supplied [`scripts/plan_native.py`](scripts/plan_native.py) calls your CBS with live map-frame poses and a shared costmap snapshot. Set the variables below to the allocated robot names and approved goal coordinates in metres before running:
+
+```bash
+python3 scripts/plan_native.py \
+  --source "$ROBOT_A" \
+  --goal "$ROBOT_A" "$GOAL_A_X" "$GOAL_A_Y" \
+  --goal "$ROBOT_B" "$GOAL_B_X" "$GOAL_B_Y" \
+  --nav-tuning config/nav_tuning.yaml --planning-factor 1
+```
+
+Arrange the survey with your demonstrator so the other robot does not become a false static obstacle. The script validates the plan and prints cells; it does not move the robots. Use [`scripts/ros_planning_inputs.py`](scripts/ros_planning_inputs.py) and [`exercises/supplied/costmap.py`](exercises/supplied/costmap.py) to retain the exact prepared grid when adapting your SIM executor to live planning. Do not reuse the SIM schedule or grid for the physical arena.
+
+The single-robot REAL mapping, localisation and Nav2 startup workflow was checked on physical hardware. Simultaneous two-robot operation, physical camera/ArUco, full native CBS exchange and schedule execution still require supervised qualification. Only move after your demonstrator approves a validated plan and your execution strategy. Stop if planning or navigation fails, feedback is lost or clearance cannot be maintained. Test delays on hardware only with specific approval.
 
 ### Take your solution further
 

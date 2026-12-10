@@ -57,8 +57,8 @@ def robot_launches(filename, robots, *, with_pose=True, **arguments):
     """Launch one instance per namespace. Spawning and AMCL also need the pose."""
     launch_file = Path(__file__).with_name(filename)
     actions = []
-    for name, (x, y, yaw) in robots.items():
-        pose = {"x": str(x), "y": str(y), "yaw": str(yaw)} if with_pose else {}
+    for name, coordinates in robots.items():
+        pose = dict(zip(("x", "y", "yaw"), map(str, coordinates), strict=True)) if with_pose else {}
         robot = include(launch_file, robot_name=name, **pose, **arguments)
         actions.append(GroupAction(actions=[robot]))
     return actions
@@ -77,8 +77,8 @@ def simulation(lab_dir, robots):
     ]
 
 
-def localisation(robots, map_file):
-    """Publish the arena map once and localise each robot against it."""
+def localisation(robots, map_file, use_sim_time=True):
+    """Publish the shared map once and localise each robot against it."""
     stop_session = run_path(str(Path(__file__).with_name("amcl.launch.py")))["_stop_session"]
     return [
         Node(
@@ -86,7 +86,7 @@ def localisation(robots, map_file):
             executable="map_server",
             name="map_server",
             parameters=[{
-                "use_sim_time": True,
+                "use_sim_time": use_sim_time,
                 "yaml_filename": map_file,
                 "frame_id": "map",
             }],
@@ -98,7 +98,7 @@ def localisation(robots, map_file):
             executable="lifecycle_manager",
             name="lifecycle_manager_map",
             parameters=[{
-                "use_sim_time": True,
+                "use_sim_time": use_sim_time,
                 "autostart": True,
                 "node_names": ["map_server"],
                 "bond_timeout": 0.0,
@@ -107,7 +107,8 @@ def localisation(robots, map_file):
             output="screen",
             on_exit=stop_session,
         ),
-        *robot_launches("localise_robot.launch.py", robots),
+        *robot_launches("localise_robot.launch.py", robots, with_pose=use_sim_time,
+                        use_sim_time=str(use_sim_time).lower()),
     ]
 
 
@@ -116,7 +117,7 @@ def visualisation(lab_dir, names, directory, camera, use_sim_time):
 
     rviz = directory / "lab8.rviz"
     rviz.write_text(
-        yaml.safe_dump(rviz_configuration(lab_dir, names, camera)),
+        yaml.safe_dump(rviz_configuration(lab_dir, names, camera, real=not use_sim_time)),
         encoding="utf-8",
     )
     return [
@@ -138,7 +139,20 @@ def launch_component(context):
 
     component = LaunchConfiguration("component").perform(context)
     robots_file = LaunchConfiguration("robots_file").perform(context)
-    if robots_file:
+    use_sim_time = LaunchConfiguration("use_sim_time").perform(context) == "true"
+    if not use_sim_time:
+        from real_robots import real_robot_names
+
+        if component == "sim":
+            raise ValueError("Gazebo requires simulation time")
+        if os.environ.get("ROS_LOCALHOST_ONLY") != "0":
+            raise ValueError("REAL requires ROS_LOCALHOST_ONLY=0")
+        selected = real_robot_names(
+            robots_file, LaunchConfiguration("robot_name").perform(context)
+        )
+        robots = dict.fromkeys(selected)
+        labels = {name: name for name in selected}
+    elif robots_file:
         robots = robot_poses(robots_file)
         labels = {name: name for name in robots}
     else:
@@ -152,12 +166,17 @@ def launch_component(context):
         check_master_available()
         actions = simulation(lab_dir, robots)
     elif component == "localise":
-        actions = localisation(robots, LaunchConfiguration("map_file").perform(context))
+        map_file = LaunchConfiguration("map_file").perform(context)
+        if not use_sim_time:
+            physical_map = Path(map_file).expanduser().resolve()
+            if not physical_map.is_file() or physical_map == (lab_dir / "maps/arena.yaml").resolve():
+                raise ValueError("REAL requires the approved saved physical map, not the SIM arena")
+        actions = localisation(robots, map_file, use_sim_time)
     elif component == "nav":
-        actions = robot_launches("navigate_robot.launch.py", robots, with_pose=False)
+        actions = robot_launches("navigate_robot.launch.py", robots, with_pose=False,
+                                 use_sim_time=str(use_sim_time).lower())
     elif component == "rviz":
         camera = LaunchConfiguration("camera").perform(context) == "true"
-        use_sim_time = LaunchConfiguration("use_sim_time").perform(context) == "true"
         actions = visualisation(lab_dir, labels, directory, camera, use_sim_time)
     else:
         raise ValueError(f"Unknown launch component: {component}")
@@ -176,8 +195,9 @@ def generate_launch_description():
                 "map_file", default_value=str(Path(__file__).resolve().parents[1] / "maps/arena.yaml")
             ),
             DeclareLaunchArgument(
-                "robots_file", default_value="", description="Simulation robot poses in YAML"
+                "robots_file", default_value="", description="SIM poses or allocated REAL robot names in YAML"
             ),
+            DeclareLaunchArgument("robot_name", default_value="", description="One allocated REAL robot"),
             DeclareLaunchArgument(
                 "component", choices=["sim", "localise", "nav", "rviz"]
             ),

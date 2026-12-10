@@ -70,7 +70,8 @@ def _nodes(context):
             Node(
                 package=package,
                 executable=executable,
-                name=executable,
+                # The planner plugin creates a second node in this process.
+                name=None if executable == "planner_server" else executable,
                 output="screen",
                 parameters=params,
                 remappings=(
