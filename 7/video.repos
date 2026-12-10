@@ -1,0 +1,5 @@
+repositories:
+  encoded_ros_video:
+    type: git
+    url: https://github.com/rusty-vibess/encoded_ros_video.git
+    version: 174ea20abcb231bd93fd57c01bf0ebfaa5d929e0

@@ -6,11 +6,14 @@ Panels:
 Visualization Manager:
   Class: ""
   Displays:
-    - Class: rviz_default_plugins/Image
-      Name: ArUco Camera
+    - Class: encoded_stream_rviz/CameraStream
+      Name: CameraStream
       Enabled: true
+      Enable ArUco: true
+      Task Config: ${aruco_task_config}
+      Observations Topic: "/${agent_name}/vision/observations"
       Topic:
-        Value: /${agent_name}/camera/video_annotated
+        Value: ""
         Depth: 1
         History Policy: Keep Last
         Reliability Policy: Best Effort
