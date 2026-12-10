@@ -511,6 +511,8 @@ Use the saved physical map approved by your demonstrator, not the simulation map
 | `make teleop ENV_FILE=.env.real ROBOT_NAME=tb_ada` | Map manually with permission. |
 | `make save-map ENV_FILE=.env.real MAP=maps/real_arena.yaml` | Save the map without overwriting an existing one. |
 
+For Lab 9, an optional reference map of the arena is provided: `MAP=maps/physical_arena.yaml` (keep it with `physical_arena.pgm`). The Lab 9 physical poses were recorded on it; with your own map, record your own poses.
+
 Stop teleop, confirm the robot is stationary, and stop mapping before AMCL. Use the actual saved map path below, in separate terminals:
 
 | Terminal | Command |

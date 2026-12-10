@@ -79,7 +79,7 @@ Use your slot in this order:
    - **Challenge 1:** more single-robot runs from A1 or A2 to the marker positions, or
    - **Challenge 2:** the two-robot diagonal swap. Robot 1 goes from **S1** to **S2**, robot 2 from **S2** to **S1**. Plan with these physical positions, then run your execution strategy at low speed. Coordinated waiting is the core demonstration; continuous coordinated movement is an extension, as in Lab 8. Your demonstrator may stop the run at any time.
 
-**Physical reference poses.** Recorded with AMCL on the saved arena map, as [x, y, yaw] in metres and radians:
+**Physical reference poses.** Recorded with AMCL on the reference arena map [`8/maps/physical_arena.yaml`](../8/maps/physical_arena.yaml) (with `physical_arena.pgm`, 0.05 m per pixel, made with robot 111), as [x, y, yaw] in metres and radians:
 
 | Pose | Place in the arena | x | y | yaw |
 |---|---|---|---|---|
@@ -91,9 +91,9 @@ Use your slot in this order:
 | S1 (swap) | bottom right (same as A1) | 0.236 | -0.035 | 2.907 |
 | S2 (swap) | top left | -1.351 | 1.972 | -0.105 |
 
-Small differences from these values are normal. Your demonstrator gives you the map file and confirms the poses before your run.
+To use this map, add `MAP=maps/physical_arena.yaml` when you launch localisation in Lab 8's folder; keep the `.yaml` and `.pgm` files together. These coordinates are valid only on this map. You can still build your own map with Lab 8's mapping, teleop and save-map commands, but then you must record your own poses. Small differences from these values are normal. Your demonstrator confirms the map and the poses before your run.
 
-Physical robots need their own map, starts and goals. Use Lab 8's [`scripts/ros_planning_inputs.py`](../8/scripts/ros_planning_inputs.py) and [`scripts/plan_native.py`](../8/scripts/plan_native.py) as references for planning in the physical map frame.
+Physical robots need the physical map, starts and goals, not the SIM ones. Use Lab 8's [`scripts/ros_planning_inputs.py`](../8/scripts/ros_planning_inputs.py) and [`scripts/plan_native.py`](../8/scripts/plan_native.py) as references for planning in the physical map frame.
 
 Record what happened, including failed runs:
 
